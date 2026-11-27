@@ -158,6 +158,7 @@ Modify `application.properties`:
 spring.profiles.active=mysql,spring-data-jpa
 ```
 When the application starts, [Spring Boot Docker Compose support](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.docker-compose) automatically starts the `mysql` service defined in `docker-compose.yml` and connects to it (Docker must be running).
+If you already started it yourself with `docker compose --profile mysql up`, Spring Boot detects the running service and connects to it instead.
 
 ### **Using PostgreSQL**
 Modify application.properties:
@@ -166,22 +167,16 @@ Modify application.properties:
 spring.profiles.active=postgres,spring-data-jpa
 ```
 When the application starts, [Spring Boot Docker Compose support](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.docker-compose) automatically starts the `postgres` service defined in `docker-compose.yml` and connects to it (Docker must be running).
+If you already started it yourself with `docker compose --profile postgres up`, Spring Boot detects the running service and connects to it instead.
 
 ### **Using an external MySQL or PostgreSQL database**
-To use a database that is not managed by Docker Compose, disable the Docker Compose support and provide the connection settings:
+To use a database that is not managed by `docker-compose.yml` (such as a local installation or a container started with `docker run`), disable the Docker Compose support, so Spring Boot doesn't start a container that would conflict on port 3306/5432, and provide the connection settings:
 
 ```bash
 export SPRING_DOCKER_COMPOSE_ENABLED=false
 export MYSQL_URL=jdbc:mysql://localhost/petclinic MYSQL_USER=petclinic MYSQL_PASS=petclinic
 # or
 export POSTGRES_URL=jdbc:postgresql://localhost/petclinic POSTGRES_USER=petclinic POSTGRES_PASS=petclinic
-```
-
-You can still start the containers yourself, for example with `docker-compose.yml`:
-
-```sh
-docker compose --profile mysql up
-docker compose --profile postgres up
 ```
 
 ### **Further Documentation**
