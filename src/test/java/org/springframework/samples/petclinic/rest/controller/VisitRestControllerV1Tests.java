@@ -182,17 +182,17 @@ class VisitRestControllerV1Tests {
             .andExpect(status().isNotFound());
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/petclinic", "/clinic"})
     @WithMockUser(roles="OWNER_ADMIN")
-    void testCreateVisitSuccess() throws Exception {
-    	Visit newVisit = visits.get(0);
-    	newVisit.setId(999);
-    	ObjectMapper mapper = new ObjectMapper();
-        String newVisitAsJSON = mapper.writeValueAsString(visitMapper.toVisitDto(newVisit));
-    	System.out.println("newVisitAsJSON " + newVisitAsJSON);
-    	this.mockMvc.perform(post("/api/visits")
-    		.content(newVisitAsJSON).accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
-    		.andExpect(status().isCreated());
+    void testCreateVisitSuccess(String contextPath) throws Exception {
+        Visit newVisit = visits.get(0);
+        newVisit.setId(999);
+        String json = new ObjectMapper().writeValueAsString(visitMapper.toVisitDto(newVisit));
+        this.mockMvc.perform(post(contextPath + "/api/visits").contextPath(contextPath)
+                .contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Location", contextPath + "/api/visits/999"));
     }
 
     @Test
