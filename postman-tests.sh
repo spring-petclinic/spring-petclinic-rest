@@ -28,16 +28,11 @@ for CMD in "${REQUIRED_CMDS[@]}"; do
 done
 
 # -------------- Getting folder (scenarios) names from collection ---------------------------
-SCENARIOS=""
-while IFS= read -r name; do
-  SCENARIOS="${SCENARIOS}
-${name}"
-done <<EOF
-$(jq -r '.item[].name' "$COLLECTION")
-EOF
+if ! SCENARIOS=$(jq -r '.item[].name' "$COLLECTION"); then
+  exit 1
+fi
 
-# ----------- Checking if there's folders (scenarios) in collection -------------------------
-if [ ${#SCENARIOS[@]} -eq 0 ]; then
+if [ -z "$SCENARIOS" ]; then
   echo -e "${RED}❌ Error: No folders (scenarios) found in collection.${NC}"
   exit 1
 fi
