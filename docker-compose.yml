@@ -12,6 +12,13 @@ services:
       - MYSQL_DATABASE=petclinic
     volumes:
       - "./conf.d:/etc/mysql/conf.d:ro"
+    healthcheck:
+      # Force TCP; the temporary server during initialization only listens on the Unix socket.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
     profiles:
       - mysql
   postgres:
@@ -22,5 +29,12 @@ services:
       - POSTGRES_PASSWORD=petclinic
       - POSTGRES_USER=petclinic
       - POSTGRES_DB=petclinic
+    healthcheck:
+      # Force TCP; the temporary server during initialization only listens on the Unix socket.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB:-$${POSTGRES_USER}}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
     profiles:
       - postgres

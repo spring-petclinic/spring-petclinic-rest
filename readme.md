@@ -157,10 +157,8 @@ Modify `application.properties`:
 ```properties
 spring.profiles.active=mysql,spring-data-jpa
 ```
-Start a MySQL database using Docker:
-```bash
-docker run -e MYSQL_USER=petclinic -e MYSQL_PASSWORD=petclinic -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=petclinic -p 3306:3306 mysql:8.4
-```
+When the application starts, [Spring Boot Docker Compose support](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.docker-compose) automatically starts the `mysql` service defined in `docker-compose.yml` and connects to it (Docker must be running).
+If you already started it yourself with `docker compose --profile mysql up`, Spring Boot detects the running service and connects to it instead.
 
 ### **Using PostgreSQL**
 Modify application.properties:
@@ -168,22 +166,23 @@ Modify application.properties:
 ```properties
 spring.profiles.active=postgres,spring-data-jpa
 ```
-Start a PostgreSQL database using Docker:
+When the application starts, [Spring Boot Docker Compose support](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.docker-compose) automatically starts the `postgres` service defined in `docker-compose.yml` and connects to it (Docker must be running).
+If you already started it yourself with `docker compose --profile postgres up`, Spring Boot detects the running service and connects to it instead.
+
+### **Using an external MySQL or PostgreSQL database**
+To use a database that is not managed by `docker-compose.yml` (such as a local installation or a container started with `docker run`), disable the Docker Compose support, so Spring Boot doesn't start a container that would conflict on port 3306/5432, and provide the connection settings:
+
 ```bash
-docker run -e POSTGRES_USER=petclinic -e POSTGRES_PASSWORD=petclinic -e POSTGRES_DB=petclinic -p 5432:5432 postgres:16.3
-```
-
-Instead of manually running containers, you can also use `docker-compose.yml`:
-
-```sh
-docker-compose --profile mysql up
-docker-compose --profile postgres up
+export SPRING_DOCKER_COMPOSE_ENABLED=false
+export MYSQL_URL=jdbc:mysql://localhost/petclinic MYSQL_USER=petclinic MYSQL_PASS=petclinic
+# or
+export POSTGRES_URL=jdbc:postgresql://localhost/petclinic POSTGRES_USER=petclinic POSTGRES_PASS=petclinic
 ```
 
 ### **Further Documentation**
 - [HSQLDB](http://hsqldb.org/doc/2.0/guide/index.html)
-- [MySQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/mysql/petclinic_db_setup_mysql.txt)
-- [PostgreSQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/postgres/petclinic_db_setup_postgres.txt)
+- [MySQL](https://dev.mysql.com/doc/)
+- [PostgreSQL](https://www.postgresql.org/docs/)
 
 ## API First Approach
 
