@@ -181,8 +181,8 @@ export POSTGRES_URL=jdbc:postgresql://localhost/petclinic POSTGRES_USER=petclini
 
 ### **Further Documentation**
 - [HSQLDB](http://hsqldb.org/doc/2.0/guide/index.html)
-- [MySQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/mysql/petclinic_db_setup_mysql.txt)
-- [PostgreSQL](https://github.com/spring-projects/spring-petclinic/blob/main/src/main/resources/db/postgres/petclinic_db_setup_postgres.txt)
+- [MySQL](https://dev.mysql.com/doc/)
+- [PostgreSQL](https://www.postgresql.org/docs/)
 
 ## API First Approach
 
