@@ -380,6 +380,21 @@ abstract class AbstractClinicServiceTests {
     }
 
     @Test
+    @Transactional
+    void shouldKeepPetTypeAndPetsOfOtherOwnersWhenDeletingOwner() {
+        Owner owner = this.clinicService.findOwnerById(1);
+        this.clinicService.deleteOwner(owner);
+
+        assertThat(this.clinicService.findAllPetTypes())
+            .extracting(PetType::getName)
+            .contains("cat");
+        assertThat(this.clinicService.findAllPets())
+            .extracting(Pet::getName)
+            .doesNotContain("Leo")
+            .contains("Samantha", "Max", "Sly");
+    }
+
+    @Test
     void shouldFindPetTypeById(){
     	PetType petType = this.clinicService.findPetTypeById(1);
     	assertThat(petType.getName()).isEqualTo("cat");
