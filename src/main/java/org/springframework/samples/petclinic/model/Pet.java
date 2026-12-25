@@ -36,7 +36,9 @@ public class Pet extends NamedEntity {
     @NotNull
     private LocalDate birthDate;
 
-    @ManyToOne(cascade = CascadeType.ALL)
+    // A type is shared between pets, so removing a pet must not cascade to it.
+    // PERSIST is still needed to delete a type together with its pets.
+    @ManyToOne(cascade = CascadeType.PERSIST)
     @JoinColumn(name = "type_id")
     private PetType type;
 
