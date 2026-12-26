@@ -150,18 +150,14 @@ public class JdbcPetRepositoryImpl implements PetRepository {
 
         List<JdbcPet> pets = this.namedParameterJdbcTemplate.query(
             "SELECT p.id AS pets_id, p.name, p.birth_date, p.type_id, p.owner_id, " +
+                "t.name AS type_name, o.first_name, o.last_name, o.address, o.city, o.telephone, " +
                 "v.id AS visit_id, v.visit_date, v.description, v.pet_id AS visits_pet_id " +
-                "FROM " + petSource + " p LEFT JOIN visits v ON p.id = v.pet_id ORDER BY p.id",
-            params, new JdbcPetVisitExtractor());
-
-        List<PetType> petTypes = findPetTypes();
-        List<Owner> owners = this.namedParameterJdbcTemplate.query(
-            "SELECT id, first_name, last_name, address, city, telephone FROM owners ORDER BY last_name",
-            Map.of(), BeanPropertyRowMapper.newInstance(Owner.class));
-        for (JdbcPet pet : pets) {
-            pet.setType(EntityUtils.getById(petTypes, PetType.class, pet.getTypeId()));
-            pet.setOwner(EntityUtils.getById(owners, Owner.class, pet.getOwnerId()));
-        }
+                "FROM " + petSource + " p " +
+                "JOIN types t ON t.id = p.type_id " +
+                "JOIN owners o ON o.id = p.owner_id " +
+                "LEFT JOIN visits v ON v.pet_id = p.id " +
+                "ORDER BY p.id",
+            params, new JdbcPetVisitExtractor(JdbcPetRowMapper.withOwnerAndType()));
         return new ArrayList<>(pets);
     }
 
