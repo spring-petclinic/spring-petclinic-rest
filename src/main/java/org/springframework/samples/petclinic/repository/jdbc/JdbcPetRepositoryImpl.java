@@ -125,60 +125,40 @@ public class JdbcPetRepositoryImpl implements PetRepository {
             .addValue("owner_id", pet.getOwner().getId());
     }
 
-	@Override
-	public Collection<Pet> findAll() throws DataAccessException {
-		Map<String, Object> params = new HashMap<>();
-		Collection<Pet> pets = new ArrayList<>();
-		Collection<JdbcPet> jdbcPets;
-		jdbcPets = this.namedParameterJdbcTemplate
-				.query("SELECT pets.id as pets_id, name, birth_date, type_id, owner_id FROM pets",
-				params,
-				new JdbcPetRowMapper());
-		Collection<PetType> petTypes = this.namedParameterJdbcTemplate.query("SELECT id, name FROM types ORDER BY name",
-				new HashMap<String,
-				Object>(), BeanPropertyRowMapper.newInstance(PetType.class));
-		Collection<Owner> owners = this.namedParameterJdbcTemplate.query(
-				"SELECT id, first_name, last_name, address, city, telephone FROM owners ORDER BY last_name",
-				new HashMap<String, Object>(),
-				BeanPropertyRowMapper.newInstance(Owner.class));
-		for (JdbcPet jdbcPet : jdbcPets) {
-			jdbcPet.setType(EntityUtils.getById(petTypes, PetType.class, jdbcPet.getTypeId()));
-			jdbcPet.setOwner(EntityUtils.getById(owners, Owner.class, jdbcPet.getOwnerId()));
-			// TODO add visits
-			pets.add(jdbcPet);
-		}
-		return pets;
-	}
+    @Override
+    public Collection<Pet> findAll() throws DataAccessException {
+        return findPetsWithVisits(Pageable.unpaged());
+    }
 
     @Override
     public Page<Pet> findAll(@NonNull Pageable pageable) throws DataAccessException {
+        List<Pet> pets = findPetsWithVisits(pageable);
+        Long total = this.namedParameterJdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pets", Map.of(), Long.class);
+        return new PageImpl<>(pets, pageable, total == null ? 0 : total);
+    }
+
+    private List<Pet> findPetsWithVisits(Pageable pageable) {
         Map<String, Object> params = new HashMap<>();
-        params.put("size", pageable.getPageSize());
-        params.put("offset", pageable.getOffset());
-        List<JdbcPet> jdbcPets = this.namedParameterJdbcTemplate.query(
-            "SELECT pets.id as pets_id, name, birth_date, type_id, owner_id FROM pets ORDER BY id LIMIT :size OFFSET :offset",
-            params,
-            new JdbcPetRowMapper());
-        Collection<PetType> petTypes = this.namedParameterJdbcTemplate.query(
-            "SELECT id, name FROM types ORDER BY name",
-            new HashMap<String, Object>(),
-            BeanPropertyRowMapper.newInstance(PetType.class));
-
-        Collection<Owner> owners = this.namedParameterJdbcTemplate.query(
-            "SELECT id, first_name, last_name, address, city, telephone FROM owners ORDER BY last_name",
-            new HashMap<String, Object>(),
-            BeanPropertyRowMapper.newInstance(Owner.class));
-
-        for (JdbcPet jdbcPet : jdbcPets) {
-            jdbcPet.setType(EntityUtils.getById(petTypes, PetType.class, jdbcPet.getTypeId()));
-            jdbcPet.setOwner(EntityUtils.getById(owners, Owner.class, jdbcPet.getOwnerId()));
+        String petSource = "pets";
+        if (pageable.isPaged()) {
+            // Page pets before joining so multiple visits cannot split a pet across pages.
+            petSource = "(SELECT id, name, birth_date, type_id, owner_id FROM pets ORDER BY id LIMIT :size OFFSET :offset)";
+            params.put("size", pageable.getPageSize());
+            params.put("offset", pageable.getOffset());
         }
 
-        Long total = this.namedParameterJdbcTemplate.queryForObject(
-            "SELECT count(*) FROM pets",
-            params,
-            Long.class);
-        return new PageImpl<>(new ArrayList<>(jdbcPets), pageable, total == null ? 0 : total);
+        List<JdbcPet> pets = this.namedParameterJdbcTemplate.query(
+            "SELECT p.id AS pets_id, p.name, p.birth_date, p.type_id, p.owner_id, " +
+                "t.name AS type_name, o.first_name, o.last_name, o.address, o.city, o.telephone, " +
+                "v.id AS visit_id, v.visit_date, v.description, v.pet_id AS visits_pet_id " +
+                "FROM " + petSource + " p " +
+                "JOIN types t ON t.id = p.type_id " +
+                "JOIN owners o ON o.id = p.owner_id " +
+                "LEFT JOIN visits v ON v.pet_id = p.id " +
+                "ORDER BY p.id",
+            params, new JdbcPetVisitExtractor(JdbcPetRowMapper.withOwnerAndType()));
+        return new ArrayList<>(pets);
     }
 
 	@Override

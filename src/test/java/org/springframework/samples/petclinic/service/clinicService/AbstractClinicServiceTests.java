@@ -209,8 +209,37 @@ abstract class AbstractClinicServiceTests {
         Collection<Pet> pets = this.clinicService.findAllPets();
         Pet pet1 = EntityUtils.getById(pets, Pet.class, 1);
         assertThat(pet1.getName()).isEqualTo("Leo");
+        assertThat(pet1.getVisits()).isEmpty();
         Pet pet3 = EntityUtils.getById(pets, Pet.class, 3);
         assertThat(pet3.getName()).isEqualTo("Rosy");
+        assertThat(pet3.getType().getName()).isEqualTo("dog");
+        assertThat(pet3.getOwner().getLastName()).isEqualTo("Rodriquez");
+        Pet pet7 = EntityUtils.getById(pets, Pet.class, 7);
+        assertThat(pet7.getVisits()).extracting(Visit::getId).containsExactlyInAnyOrder(1, 4);
+    }
+
+    @Test
+    void shouldPagePetsWithAllTheirVisits() {
+        Page<Pet> page = this.clinicService.findPets(PageRequest.of(3, 2, Sort.by("id")));
+
+        assertThat(page.getTotalElements()).isEqualTo(13);
+        assertThat(page.getContent()).extracting(Pet::getId).containsExactly(7, 8);
+        assertThat(page.getContent()).allSatisfy(pet -> {
+            assertThat(pet.getType().getId()).isEqualTo(1);
+            assertThat(pet.getType().getName()).isEqualTo("cat");
+            assertThat(pet.getOwner().getId()).isEqualTo(6);
+            assertThat(pet.getOwner().getLastName()).isEqualTo("Coleman");
+        });
+        assertThat(page.getContent().get(0).getVisits()).extracting(Visit::getId).containsExactlyInAnyOrder(1, 4);
+        assertThat(page.getContent().get(1).getVisits()).extracting(Visit::getId).containsExactlyInAnyOrder(2, 3);
+    }
+
+    @Test
+    void shouldReturnEmptyPageBeyondLastPet() {
+        Page<Pet> page = this.clinicService.findPets(PageRequest.of(3, 5, Sort.by("id")));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isEqualTo(13);
     }
 
     @Test

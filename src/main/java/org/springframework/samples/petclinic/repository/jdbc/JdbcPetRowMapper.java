@@ -16,6 +16,8 @@
 package org.springframework.samples.petclinic.repository.jdbc;
 
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.samples.petclinic.model.Owner;
+import org.springframework.samples.petclinic.model.PetType;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -36,5 +38,27 @@ public class JdbcPetRowMapper implements RowMapper<JdbcPet> {
         pet.setTypeId(rs.getInt("type_id"));
         pet.setOwnerId(rs.getInt("owner_id"));
         return pet;
+    }
+
+    static RowMapper<JdbcPet> withOwnerAndType() {
+        JdbcPetRowMapper petMapper = new JdbcPetRowMapper();
+        return (rs, rowNum) -> {
+            JdbcPet pet = petMapper.mapRow(rs, rowNum);
+
+            PetType type = new PetType();
+            type.setId(pet.getTypeId());
+            type.setName(rs.getString("type_name"));
+            pet.setType(type);
+
+            Owner owner = new Owner();
+            owner.setId(pet.getOwnerId());
+            owner.setFirstName(rs.getString("first_name"));
+            owner.setLastName(rs.getString("last_name"));
+            owner.setAddress(rs.getString("address"));
+            owner.setCity(rs.getString("city"));
+            owner.setTelephone(rs.getString("telephone"));
+            pet.setOwner(owner);
+            return pet;
+        };
     }
 }
