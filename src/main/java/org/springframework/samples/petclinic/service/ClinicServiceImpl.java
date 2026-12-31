@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  * @author Vitaliy Fedoriv
  */
 @Service
-public class ClClinicServiceImpl implements ClinicService {
+public class ClinicServiceImpl implements ClinicService {
 
     private final PetRepository petRepository;
     private final VetRepository vetRepository;
