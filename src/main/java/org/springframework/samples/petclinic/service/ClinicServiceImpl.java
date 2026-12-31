@@ -15,6 +15,8 @@
  */
 package org.springframework.samples.petclinic.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
@@ -26,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -38,7 +41,9 @@ import java.util.function.Supplier;
  * @author Vitaliy Fedoriv
  */
 @Service
-public class ClClinicServiceImpl implements ClinicService {
+public class ClinicServiceImpl implements ClinicService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ClinicServiceImpl.class);
 
     private final PetRepository petRepository;
     private final VetRepository vetRepository;
@@ -83,7 +88,7 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public Visit findVisitById(int visitId) throws DataAccessException {
-        return findEntityById(() -> visitRepository.findById(visitId));
+        return findEntityById(Visit.class, visitId, () -> visitRepository.findById(visitId));
     }
 
     @Override
@@ -101,7 +106,7 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public Vet findVetById(int id) throws DataAccessException {
-        return findEntityById(() -> vetRepository.findById(id));
+        return findEntityById(Vet.class, id, () -> vetRepository.findById(id));
     }
 
     @Override
@@ -146,7 +151,7 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public PetType findPetTypeById(int petTypeId) {
-        return findEntityById(() -> petTypeRepository.findById(petTypeId));
+        return findEntityById(PetType.class, petTypeId, () -> petTypeRepository.findById(petTypeId));
     }
 
     @Override
@@ -170,7 +175,7 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public Specialty findSpecialtyById(int specialtyId) {
-        return findEntityById(() -> specialtyRepository.findById(specialtyId));
+        return findEntityById(Specialty.class, specialtyId, () -> specialtyRepository.findById(specialtyId));
     }
 
     @Override
@@ -200,13 +205,13 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public Owner findOwnerById(int id) throws DataAccessException {
-        return findEntityById(() -> ownerRepository.findById(id));
+        return findEntityById(Owner.class, id, () -> ownerRepository.findById(id));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Pet findPetById(int id) throws DataAccessException {
-        return findEntityById(() -> petRepository.findById(id));
+        return findEntityById(Pet.class, id, () -> petRepository.findById(id));
     }
 
     @Override
@@ -251,15 +256,52 @@ public class ClClinicServiceImpl implements ClinicService {
     @Override
     @Transactional(readOnly = true)
     public List<Specialty> findSpecialtiesByNameIn(Set<String> names) {
-        return findEntityById(() -> specialtyRepository.findSpecialtiesByNameIn(names));
+        List<Specialty> specialties = findEntity(Specialty.class, "names", names,
+            () -> specialtyRepository.findSpecialtiesByNameIn(names));
+        // Callers pass the result straight to Vet#setSpecialties, so never hand back null here
+        return specialties != null ? specialties : Collections.emptyList();
     }
 
-    private <T> T findEntityById(Supplier<T> supplier) {
+    /**
+     * Looks up a single entity by its id.
+     *
+     * @return the entity, or {@code null} if no entity of that type has the given id
+     * @throws DataAccessException for any data access failure other than "not found"
+     */
+    private <T> T findEntityById(Class<?> entityType, Object id, Supplier<T> supplier) {
+        return findEntity(entityType, "id", id, supplier);
+    }
+
+    /**
+     * Runs a repository lookup and normalises how a missing result is reported.
+     * <p>
+     * The JDBC and JPA repositories signal a missing row by throwing
+     * {@link ObjectRetrievalFailureException} or {@link EmptyResultDataAccessException},
+     * while Spring Data JPA returns {@code null}. Both outcomes are turned into a
+     * {@code null} return value (callers answer with 404 Not Found) and logged at debug level.
+     * <p>
+     * Every other {@link DataAccessException} is a real failure (lost connection, bad SQL,
+     * mapping error, ...). It is logged with the entity type and lookup key, then rethrown
+     * so the transaction is rolled back and the caller sees the error instead of a
+     * misleading "not found".
+     */
+    private <T> T findEntity(Class<?> entityType, String keyName, Object key, Supplier<T> supplier) {
+        String entityName = entityType.getSimpleName();
         try {
-            return supplier.get();
+            T result = supplier.get();
+            if (result == null) {
+                logger.debug("{} with {} {} not found", entityName, keyName, key);
+            }
+            return result;
         } catch (ObjectRetrievalFailureException | EmptyResultDataAccessException e) {
-            // Just ignore not found exceptions for Jdbc/Jpa realization
+            logger.debug("{} with {} {} not found: {}", entityName, keyName, key, e.getMessage());
             return null;
+        } catch (DataAccessException e) {
+            // The full stack trace is logged once by whoever finally handles the exception
+            // (ExceptionControllerAdvice for REST calls); log it here only at debug level.
+            logger.error("Failed to load {} with {} {}: {}", entityName, keyName, key, e.getMessage());
+            logger.debug("Stack trace for failed {} lookup", entityName, e);
+            throw e;
         }
     }
 
