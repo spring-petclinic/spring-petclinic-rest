@@ -33,6 +33,7 @@ import org.springframework.samples.petclinic.rest.dto.PetDto;
 import org.springframework.samples.petclinic.rest.dto.PetTypeDto;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -45,6 +46,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
@@ -268,4 +271,68 @@ class PetRestControllerV1Tests {
             .andExpect(status().isNotFound());
     }
 
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testUpdatePetAppliesNewValues() throws Exception {
+        Pet currentPet = petMapper.toPet(pets.get(0));
+        given(this.clinicService.findPetById(3)).willReturn(currentPet);
+        PetDto update = pets.get(0);
+        update.setName("Rosalind");
+        update.setBirthDate(LocalDate.of(2019, 5, 1));
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/pets/3")
+                .content(mapper.writeValueAsString(update))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).savePet(currentPet);
+        assertThat(currentPet.getName()).isEqualTo("Rosalind");
+        assertThat(currentPet.getBirthDate()).isEqualTo(LocalDate.of(2019, 5, 1));
+        assertThat(currentPet.getType().getId()).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testUpdatePetNotFoundDoesNotSave() throws Exception {
+        given(this.clinicService.findPetById(999)).willReturn(null);
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/pets/999")
+                .content(mapper.writeValueAsString(pets.get(0)))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).savePet(any(Pet.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testDeletePetCallsService() throws Exception {
+        Pet pet = petMapper.toPet(pets.get(1));
+        given(this.clinicService.findPetById(4)).willReturn(pet);
+
+        this.mockMvc.perform(delete("/api/pets/4"))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).deletePet(pet);
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testDeletePetNotFoundDoesNotDelete() throws Exception {
+        given(this.clinicService.findPetById(999)).willReturn(null);
+
+        this.mockMvc.perform(delete("/api/pets/999"))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).deletePet(any(Pet.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "VET_ADMIN")
+    void testGetPetRequiresOwnerAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> petRestControllerV1.getPet(3));
+        verify(this.clinicService, never()).findPetById(3);
+    }
 }

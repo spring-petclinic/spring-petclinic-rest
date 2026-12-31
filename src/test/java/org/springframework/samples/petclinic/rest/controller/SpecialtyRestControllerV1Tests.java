@@ -34,6 +34,7 @@ import org.springframework.samples.petclinic.model.Specialty;
 import org.springframework.samples.petclinic.rest.advice.ExceptionControllerAdvice;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -44,6 +45,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -269,5 +272,54 @@ class SpecialtyRestControllerV1Tests {
     	this.mockMvc.perform(delete("/api/specialties/999")
     		.content(newSpecialtyAsJSON).accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
         	.andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testUpdateSpecialtyAppliesNewName() throws Exception {
+        Specialty current = specialties.get(1);
+        given(this.clinicService.findSpecialtyById(2)).willReturn(current);
+        Specialty update = new Specialty();
+        update.setId(2);
+        update.setName("cardiology");
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/specialties/2")
+                .content(mapper.writeValueAsString(specialtyMapper.toSpecialtyDto(update)))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).saveSpecialty(current);
+        assertThat(current.getName()).isEqualTo("cardiology");
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testDeleteSpecialtyCallsService() throws Exception {
+        Specialty specialty = specialties.get(2);
+        given(this.clinicService.findSpecialtyById(3)).willReturn(specialty);
+
+        this.mockMvc.perform(delete("/api/specialties/3"))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).deleteSpecialty(specialty);
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testDeleteSpecialtyNotFoundDoesNotDelete() throws Exception {
+        given(this.clinicService.findSpecialtyById(999)).willReturn(null);
+
+        this.mockMvc.perform(delete("/api/specialties/999"))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).deleteSpecialty(any(Specialty.class));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testListSpecialtiesRequiresVetAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> specialtyRestControllerV1.listSpecialties());
+        verify(this.clinicService, never()).findAllSpecialties();
     }
 }

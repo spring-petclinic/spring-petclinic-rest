@@ -34,6 +34,7 @@ import org.springframework.samples.petclinic.model.Visit;
 import org.springframework.samples.petclinic.rest.advice.ExceptionControllerAdvice;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -45,6 +46,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -294,4 +297,56 @@ class VisitRestControllerV1Tests {
         	.andExpect(status().isNotFound());
     }
 
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testUpdateVisitAppliesNewValues() throws Exception {
+        Visit current = visits.get(1);
+        given(this.clinicService.findVisitById(3)).willReturn(current);
+        Visit update = new Visit();
+        update.setId(3);
+        update.setPet(current.getPet());
+        update.setDate(LocalDate.of(2020, 2, 2));
+        update.setDescription("dental cleaning");
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/visits/3")
+                .content(mapper.writeValueAsString(visitMapper.toVisitDto(update)))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).saveVisit(current);
+        assertThat(current.getDate()).isEqualTo(LocalDate.of(2020, 2, 2));
+        assertThat(current.getDescription()).isEqualTo("dental cleaning");
+        assertThat(current.getPet().getId()).isEqualTo(8);
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testDeleteVisitCallsService() throws Exception {
+        Visit visit = visits.get(0);
+        given(this.clinicService.findVisitById(2)).willReturn(visit);
+
+        this.mockMvc.perform(delete("/api/visits/2"))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).deleteVisit(visit);
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testDeleteVisitNotFoundDoesNotDelete() throws Exception {
+        given(this.clinicService.findVisitById(999)).willReturn(null);
+
+        this.mockMvc.perform(delete("/api/visits/999"))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).deleteVisit(any(Visit.class));
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testListVisitsRequiresOwnerAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> visitRestControllerV1.listVisits());
+        verify(this.clinicService, never()).findAllVisits();
+    }
 }

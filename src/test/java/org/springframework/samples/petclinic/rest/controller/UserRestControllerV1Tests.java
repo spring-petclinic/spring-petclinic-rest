@@ -18,12 +18,14 @@ import org.springframework.samples.petclinic.model.User;
 import org.springframework.samples.petclinic.rest.advice.ExceptionControllerAdvice;
 import org.springframework.samples.petclinic.service.UserService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -111,5 +113,32 @@ class UserRestControllerV1Tests {
         this.mockMvc.perform(post("/api/users")
             .content(newVetAsJSON).accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void testCreateUserReturnsCreatedUser() throws Exception {
+        User user = new User();
+        user.setUsername("jsonuser");
+        user.setPassword("password");
+        user.setEnabled(true);
+        user.addRole("ROLE_VET_ADMIN");
+        postUser(user)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.username").value("jsonuser"))
+            .andExpect(jsonPath("$.enabled").value(true))
+            .andExpect(jsonPath("$.roles[0].name").value("ROLE_VET_ADMIN"));
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testCreateUserRequiresAdminRole() {
+        User user = new User();
+        user.setUsername("forbidden");
+        user.setPassword("password");
+        user.setEnabled(true);
+        user.addRole("ROLE_ADMIN");
+        assertThrows(AccessDeniedException.class,
+            () -> userRestControllerV1.addUser(userMapper.toUserDto(user)));
     }
 }

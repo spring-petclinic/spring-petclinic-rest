@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.samples.petclinic.rest.controller.v1.OwnerRestControllerV1;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,6 +33,8 @@ import org.springframework.samples.petclinic.mapper.OwnerMapper;
 import org.springframework.samples.petclinic.mapper.PetMapper;
 import org.springframework.samples.petclinic.mapper.VisitMapper;
 import org.springframework.samples.petclinic.model.Owner;
+import org.springframework.samples.petclinic.model.Pet;
+import org.springframework.samples.petclinic.model.Visit;
 import org.springframework.samples.petclinic.rest.advice.ExceptionControllerAdvice;
 import org.springframework.samples.petclinic.rest.dto.OwnerDto;
 import org.springframework.samples.petclinic.rest.dto.PetDto;
@@ -39,6 +42,7 @@ import org.springframework.samples.petclinic.rest.dto.PetTypeDto;
 import org.springframework.samples.petclinic.rest.dto.VisitDto;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -53,7 +57,10 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -797,4 +804,146 @@ class OwnerRestControllerV1Tests {
             .andExpect(jsonPath("$.schemaValidationErrors[0].field").value("telephone"));
     }
 
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testCreateVisitAssignsPetFromPath() throws Exception {
+        VisitDto newVisit = visits.get(0);
+        newVisit.setId(null);
+        ObjectMapper mapper = new ObjectMapper();
+        String newVisitAsJSON = mapper.writeValueAsString(newVisit);
+
+        this.mockMvc.perform(post("/api/owners/1/pets/7/visits")
+                .content(newVisitAsJSON).accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.description").value("rabies shot"));
+
+        ArgumentCaptor<Visit> captor = ArgumentCaptor.forClass(Visit.class);
+        verify(this.clinicService).saveVisit(captor.capture());
+        assertThat(captor.getValue().getPet().getId()).isEqualTo(7);
+        assertThat(captor.getValue().getDescription()).isEqualTo("rabies shot");
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testUpdateOwnersPetAppliesNewValues() throws Exception {
+        int ownerId = owners.get(0).getId();
+        int petId = pets.get(0).getId();
+        Pet currentPet = petMapper.toPet(pets.get(0));
+        given(this.clinicService.findOwnerById(ownerId)).willReturn(ownerMapper.toOwner(owners.get(0)));
+        given(this.clinicService.findPetById(petId)).willReturn(currentPet);
+        PetDto updatedPetDto = pets.get(0);
+        updatedPetDto.setName("Rex");
+        updatedPetDto.setBirthDate(LocalDate.of(2020, 1, 15));
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/owners/" + ownerId + "/pets/" + petId)
+                .content(mapper.writeValueAsString(updatedPetDto))
+                .contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).savePet(currentPet);
+        assertThat(currentPet.getName()).isEqualTo("Rex");
+        assertThat(currentPet.getBirthDate()).isEqualTo(LocalDate.of(2020, 1, 15));
+        assertThat(currentPet.getType().getId()).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testUpdateOwnerAppliesNewValues() throws Exception {
+        Owner currentOwner = ownerMapper.toOwner(owners.get(1));
+        given(this.clinicService.findOwnerById(2)).willReturn(currentOwner);
+        OwnerDto updated = new OwnerDto().id(2).firstName("Bettina").lastName("Davies")
+            .address("1 New Road").city("Madison").telephone("6085550000");
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/owners/2")
+                .content(mapper.writeValueAsString(updated))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).saveOwner(currentOwner);
+        assertThat(currentOwner.getFirstName()).isEqualTo("Bettina");
+        assertThat(currentOwner.getLastName()).isEqualTo("Davies");
+        assertThat(currentOwner.getAddress()).isEqualTo("1 New Road");
+        assertThat(currentOwner.getCity()).isEqualTo("Madison");
+        assertThat(currentOwner.getTelephone()).isEqualTo("6085550000");
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testUpdateOwnerNotFoundDoesNotSave() throws Exception {
+        given(this.clinicService.findOwnerById(999)).willReturn(null);
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/owners/999")
+                .content(mapper.writeValueAsString(owners.get(1)))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).saveOwner(any(Owner.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testDeleteOwnerCallsService() throws Exception {
+        Owner owner = ownerMapper.toOwner(owners.get(2));
+        given(this.clinicService.findOwnerById(3)).willReturn(owner);
+
+        this.mockMvc.perform(delete("/api/owners/3"))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).deleteOwner(owner);
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testDeleteOwnerNotFoundDoesNotDelete() throws Exception {
+        given(this.clinicService.findOwnerById(999)).willReturn(null);
+
+        this.mockMvc.perform(delete("/api/owners/999"))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).deleteOwner(any(Owner.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testGetOwnersByLastNameDoesNotLoadAllOwners() throws Exception {
+        given(this.clinicService.findOwnerByLastName("Davis"))
+            .willReturn(ownerMapper.toOwners(List.of(owners.get(1), owners.get(3))));
+
+        this.mockMvc.perform(get("/api/owners?lastName=Davis")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+
+        verify(this.clinicService, never()).findAllOwners();
+    }
+
+    @Test
+    @WithMockUser(roles = "OWNER_ADMIN")
+    void testGetOwnersWithoutLastNameDoesNotFilter() throws Exception {
+        given(this.clinicService.findAllOwners()).willReturn(ownerMapper.toOwners(owners));
+
+        this.mockMvc.perform(get("/api/owners")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4));
+
+        verify(this.clinicService, never()).findOwnerByLastName(anyString());
+    }
+
+    @Test
+    @WithMockUser(roles = "VET_ADMIN")
+    void testListOwnersRequiresOwnerAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> ownerRestControllerV1.listOwners(null));
+        verify(this.clinicService, never()).findAllOwners();
+    }
+
+    @Test
+    @WithMockUser(roles = "VET_ADMIN")
+    void testDeleteOwnerRequiresOwnerAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> ownerRestControllerV1.deleteOwner(1));
+        verify(this.clinicService, never()).deleteOwner(any(Owner.class));
+    }
 }

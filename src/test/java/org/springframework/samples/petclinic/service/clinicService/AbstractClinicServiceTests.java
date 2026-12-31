@@ -525,5 +525,94 @@ abstract class AbstractClinicServiceTests {
         }
     }
 
+    @Test
+    void shouldReturnNullWhenEntitiesNotFound() {
+        int unknownId = 9999;
+        assertThat(this.clinicService.findPetById(unknownId)).isNull();
+        assertThat(this.clinicService.findPetTypeById(unknownId)).isNull();
+        assertThat(this.clinicService.findSpecialtyById(unknownId)).isNull();
+        assertThat(this.clinicService.findVetById(unknownId)).isNull();
+        assertThat(this.clinicService.findVisitById(unknownId)).isNull();
+    }
+
+    @Test
+    void shouldFindPetsPage() {
+        Page<Pet> pets = this.clinicService.findPets(PageRequest.of(0, 5, Sort.by("id")));
+        assertThat(pets.getTotalElements()).isEqualTo(13);
+        assertThat(pets.getTotalPages()).isEqualTo(3);
+        assertThat(pets.getContent())
+            .extracting(Pet::getName)
+            .containsExactly("Leo", "Basil", "Rosy", "Jewel", "Iggy");
+    }
+
+    @Test
+    void shouldFindLastPetsPage() {
+        Page<Pet> pets = this.clinicService.findPets(PageRequest.of(2, 5, Sort.by("id")));
+        assertThat(pets.getNumber()).isEqualTo(2);
+        assertThat(pets.isLast()).isTrue();
+        assertThat(pets.getContent())
+            .extracting(Pet::getName)
+            .containsExactly("Freddy", "Lucky", "Sly");
+    }
+
+    @Test
+    void shouldReturnEmptyOwnersPageForUnknownLastName() {
+        Page<Owner> owners = this.clinicService.findOwners("Unknown", PageRequest.of(0, 5, Sort.by("id")));
+        assertThat(owners.getTotalElements()).isZero();
+        assertThat(owners.getContent()).isEmpty();
+    }
+
+    @Test
+    void shouldFindSecondOwnersPageByLastName() {
+        Page<Owner> owners = this.clinicService.findOwners("Davis", PageRequest.of(1, 1, Sort.by("id")));
+        assertThat(owners.getTotalElements()).isEqualTo(2);
+        assertThat(owners.getContent())
+            .extracting(Owner::getFirstName)
+            .containsExactly("Harold");
+    }
+
+    @Test
+    void shouldFindNoVisitsForPetWithoutVisits() {
+        Collection<Visit> visits = this.clinicService.findVisitsByPetId(1);
+        assertThat(visits).isEmpty();
+    }
+
+    @Test
+    void shouldFindOnlyExistingSpecialtiesByName() {
+        List<Specialty> specialties = this.clinicService.findSpecialtiesByNameIn(Set.of("surgery", "unknown"));
+        assertThat(specialties).hasSize(1);
+        assertThat(specialties.get(0).getName()).isEqualTo("surgery");
+        assertThat(specialties.get(0).getId()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldReturnSortedVisitsForPet() {
+        Pet pet7 = this.clinicService.findPetById(7);
+        List<Visit> visits = pet7.getVisits();
+        assertThat(visits).hasSize(2);
+        assertThat(visits.get(0).getDate()).isAfter(visits.get(1).getDate());
+    }
+
+    @Test
+    @Transactional
+    void shouldResolvePetTypeWhenSavingPet() {
+        Pet pet7 = this.clinicService.findPetById(7);
+        PetType typeReference = new PetType();
+        typeReference.setId(2);
+        pet7.setType(typeReference);
+
+        this.clinicService.savePet(pet7);
+
+        assertThat(pet7.getType().getId()).isEqualTo(2);
+        assertThat(pet7.getType().getName()).isEqualTo("dog");
+    }
+
+    @Test
+    void shouldFindVetWithoutSpecialties() {
+        Vet vet = this.clinicService.findVetById(1);
+        assertThat(vet.getNrOfSpecialties()).isZero();
+        assertThat(vet.getSpecialties()).isEmpty();
+    }
+
     void clearCache() {}
 }

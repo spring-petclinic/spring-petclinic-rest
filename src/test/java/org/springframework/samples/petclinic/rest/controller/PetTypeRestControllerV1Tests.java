@@ -34,6 +34,7 @@ import org.springframework.samples.petclinic.model.PetType;
 import org.springframework.samples.petclinic.rest.advice.ExceptionControllerAdvice;
 import org.springframework.samples.petclinic.service.ClinicService;
 import org.springframework.samples.petclinic.service.clinicService.ApplicationTestConfig;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -44,6 +45,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -309,4 +312,61 @@ class PetTypeRestControllerV1Tests {
         	.andExpect(status().isNotFound());
     }
 
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testUpdatePetTypeAppliesNewName() throws Exception {
+        PetType current = petTypes.get(2);
+        given(this.clinicService.findPetTypeById(3)).willReturn(current);
+        PetType update = new PetType();
+        update.setId(3);
+        update.setName("gecko");
+        ObjectMapper mapper = new ObjectMapper();
+
+        this.mockMvc.perform(put("/api/pettypes/3")
+                .content(mapper.writeValueAsString(petTypeMapper.toPetTypeDto(update)))
+                .accept(MediaType.APPLICATION_JSON_VALUE).contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).savePetType(current);
+        assertThat(current.getName()).isEqualTo("gecko");
+        assertThat(current.getId()).isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testDeletePetTypeCallsService() throws Exception {
+        PetType petType = petTypes.get(0);
+        given(this.clinicService.findPetTypeById(1)).willReturn(petType);
+
+        this.mockMvc.perform(delete("/api/pettypes/1"))
+            .andExpect(status().isNoContent());
+
+        verify(this.clinicService).deletePetType(petType);
+    }
+
+    @Test
+    @WithMockUser(roles="VET_ADMIN")
+    void testDeletePetTypeNotFoundDoesNotDelete() throws Exception {
+        given(this.clinicService.findPetTypeById(999)).willReturn(null);
+
+        this.mockMvc.perform(delete("/api/pettypes/999"))
+            .andExpect(status().isNotFound());
+
+        verify(this.clinicService, never()).deletePetType(any(PetType.class));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testDeletePetTypeRequiresVetAdminRole() {
+        assertThrows(AccessDeniedException.class, () -> petTypeRestControllerV1.deletePetType(1));
+        verify(this.clinicService, never()).deletePetType(any(PetType.class));
+    }
+
+    @Test
+    @WithMockUser(roles="OWNER_ADMIN")
+    void testUpdatePetTypeRequiresVetAdminRole() {
+        assertThrows(AccessDeniedException.class,
+            () -> petTypeRestControllerV1.updatePetType(1, petTypeMapper.toPetTypeDto(petTypes.get(0))));
+        verify(this.clinicService, never()).savePetType(any(PetType.class));
+    }
 }
