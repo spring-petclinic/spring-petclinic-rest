@@ -797,4 +797,10 @@ class OwnerRestControllerV1Tests {
             .andExpect(jsonPath("$.schemaValidationErrors[0].field").value("telephone"));
     }
 
+    @Test
+    @WithMockUser(roles = "VET_ADMIN")
+    void testListOwnersWithWrongRoleIsForbidden() throws Exception {
+        this.mockMvc.perform(get("/api/owners").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isForbidden());
+    }
 }
